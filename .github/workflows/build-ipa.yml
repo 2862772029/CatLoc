@@ -1,0 +1,46 @@
+name: Build unsigned IPA (CatLoc)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          ls /Applications | grep -i xcode || true
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: Build (unsigned)
+        run: |
+          xcodebuild build \
+            -project CatLoc.xcodeproj \
+            -scheme CatLoc \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Package unsigned IPA
+        run: |
+          rm -rf build/Payload && mkdir -p build/Payload
+          ditto build/DerivedData/Build/Products/Release-iphoneos/CatLoc.app build/Payload/CatLoc.app
+          (cd build && zip -qr CatLoc-unsigned.ipa Payload)
+          ls -lh build/CatLoc-unsigned.ipa
+      - name: Publish release on fork
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-catloc
+          name: CatLoc (unsigned IPA, built from source)
+          body: |
+            Unsigned IPA built from iiranlin/CatLoc main via GitHub Actions.
+            No MFi credentials included; sign it yourself before installing.
+          files: build/CatLoc-unsigned.ipa
+          fail_on_unmatched_files: true
